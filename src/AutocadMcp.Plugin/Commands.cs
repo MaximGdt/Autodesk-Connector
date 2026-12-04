@@ -15,6 +15,7 @@ public sealed class Commands
         var state = host is { IsRunning: true } ? "РАБОТАЕТ (Claude может подключиться)" : "ВЫКЛЮЧЕН";
         PluginApp.Write(
             $"\n[Claude] Коннектор: {state}" +
+            $"\n  Версия: {typeof(Commands).Assembly.GetName().Version}" +
             $"\n  Канал: {host?.PipeName}" +
             $"\n  Запросов с запуска: {host?.RequestCount ?? 0}" +
             $"\n  Последняя ошибка: {host?.LastError ?? "нет"}" +

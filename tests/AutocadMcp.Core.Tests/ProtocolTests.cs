@@ -8,6 +8,12 @@ namespace AutocadMcp.Core.Tests;
 
 public class ProtocolTests
 {
+    /// <summary>
+    /// A unique pipe name that is short enough everywhere: on macOS a pipe is a socket file in
+    /// $TMPDIR (already ~50 chars) and the whole path may be at most 104 chars.
+    /// </summary>
+    private static string ShortPipeName(string kind) => $"acm-{kind}-{Guid.NewGuid().ToString("N")[..12]}";
+
     [Fact]
     public async Task Frame_RoundTrips_Unicode()
     {
@@ -52,7 +58,7 @@ public class ProtocolTests
     [Fact]
     public async Task PipeClient_TalksToFakePlugin()
     {
-        var name = "AutocadMcp.test." + Guid.NewGuid().ToString("N");
+        var name = ShortPipeName("t");
         var fake = Task.Run(async () =>
         {
             for (var i = 0; i < 2; i++)
@@ -83,7 +89,7 @@ public class ProtocolTests
     [Fact]
     public async Task PipeClient_WithoutAutocad_SaysNotConnected()
     {
-        var client = new PipeClient("AutocadMcp.nobody." + Guid.NewGuid().ToString("N"));
+        var client = new PipeClient(ShortPipeName("n"));
         var ex = await Assert.ThrowsAsync<ConnectorException>(() => client.CallAsync("autocad_status", null));
         Assert.Equal(ErrorCodes.NotConnected, ex.Code);
     }
