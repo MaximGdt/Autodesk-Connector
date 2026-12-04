@@ -62,7 +62,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 [IO.File]::WriteAllText((Join-Path $bundle 'PackageContents.xml'),
     (Get-Content 'packaging/bundle/PackageContents.xml' -Raw -Encoding UTF8).Replace('__VERSION__', $fileVersion), $utf8NoBom)
 
-Step '4/6 Сборка MCP-сервера (один exe, .NET не нужен на компьютере коллеги)'
+Step '4/6 Сборка MCP-сервера (один exe, .NET не нужен на компьютере тестировщика)'
 $serverOut = Join-Path $artifacts 'mcpb\server'
 dotnet publish src/AutocadMcp.Server -c Release -r win-x64 --self-contained true "-p:Version=$fileVersion" `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o $serverOut
