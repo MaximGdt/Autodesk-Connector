@@ -41,7 +41,7 @@ public class ForbiddenApiTests
 
         new("S5-file-writes-only-in-audit-log",
             "Писать файлы напрямую может только журнал. Чертёж сохраняется только через save_dwg.",
-            @"\bFile\s*\.\s*(Write|Append|Create|Copy|Move|Replace|Open|SetAttributes)\w*|\bnew\s+(FileStream|StreamWriter|BinaryWriter)\b|\bFileInfo\b[^;]*\.\s*(Create|Open|CopyTo|MoveTo|Replace)\w*\s*\(",
+            @"\bFile\s*\.\s*(Write|Append|Create|Copy|Move|Replace|Open|SetAttributes)\w*|\bnew\s+(FileStream|StreamWriter|BinaryWriter)\b|\bFileInfo\b[^;]*\.\s*(Create|Open|CopyTo|MoveTo|Replace)\w*\s*\(|\bZipFile\b|\bZipArchive\b|\bZipFileExtensions\b|\.\s*ExtractTo(File|Directory)\s*\(",
             "src/AutocadMcp.Core/Audit/AuditLog.cs"),
 
         new("S5-no-deleting-files",
@@ -174,6 +174,7 @@ public class ForbiddenApiTests
             "Assembly.LoadFrom(path);",
             "[DllImport(\"user32.dll\")]",
             "File.WriteAllText(p, s);",
+            "ZipFile.CreateFromDirectory(dir, zip);",
             "File.Delete(p);",
             "db.SaveAs(p, DwgVersion.Current);",
             "Registry.CurrentUser.CreateSubKey(k);",
@@ -184,6 +185,18 @@ public class ForbiddenApiTests
         {
             var regex = new Regex(rule.Pattern);
             Assert.True(bad.Any(b => regex.IsMatch(RepoFiles.CodeOnly(b))), $"Правило {rule.Id} не ловит ни одного примера — паттерн сломан.");
+        }
+    }
+
+    [Fact]
+    public void FileWriteRule_CatchesZipArchives()
+    {
+        // A ZIP is a file too: only the journal may pack one (the MCPLOG archive).
+        var rule = Rules.Single(r => r.Id == "S5-file-writes-only-in-audit-log");
+        var regex = new Regex(rule.Pattern);
+        foreach (var sample in new[] { "ZipFile.CreateFromDirectory(dir, zip);", "using var z = new ZipArchive(stream, ZipArchiveMode.Create);", "entry.ExtractToFile(path);" })
+        {
+            Assert.True(regex.IsMatch(RepoFiles.CodeOnly(sample)), $"Правило S5 не ловит «{sample}»");
         }
     }
 }
