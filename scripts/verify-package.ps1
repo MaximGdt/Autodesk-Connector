@@ -147,7 +147,14 @@ $fake = $null
 function Invoke-Setup([string]$name, [string[]]$extra) {
     $log = Join-Path $tempRoot "acm-verify-$BuildNumber-$name.log"
     $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$installDir", "/LOG=$log") + $extra
-    $process = Start-Process -FilePath $setup -ArgumentList $setupArgs -Wait -PassThru
+    $process = Start-Process -FilePath $setup -ArgumentList $setupArgs -PassThru
+    $null = $process.Handle  # keeps ExitCode readable after the process ends
+    # A silent install never asks anything; if it waits longer, an invisible window is waiting for a click.
+    if (-not $process.WaitForExit(180000)) {
+        & taskkill.exe /PID $process.Id /T /F | Out-Null
+        $text = if (Test-Path $log) { [IO.File]::ReadAllText($log) } else { '' }
+        throw "Тихая установка '$name' не закончилась за 3 минуты: установщик ждёт ответа в невидимом окне. Последние строки журнала установки:`n$(($text -split "`n" | Select-Object -Last 15) -join "`n")"
+    }
     $text = if (Test-Path $log) { [IO.File]::ReadAllText($log) } else { '' }
     return [pscustomobject]@{ Code = $process.ExitCode; Log = $text }
 }

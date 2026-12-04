@@ -367,6 +367,19 @@ end;
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
+  { Silent install: Setup "clicks" Next by itself and still calls this function, but a MsgBox
+    here would wait for a click nobody can make (/SUPPRESSMSGBOXES does not hide MsgBox).
+    The checks already ran in InitializeSetup; only repeat the AutoCAD check before copying. }
+  if WizardSilent then
+  begin
+    if (CurPageID = wpReady) and IsAcadRunning then
+    begin
+      Log('ACM-CHECK STOP acad_running: AutoCAD открыт. Закрой его и запусти установку снова.');
+      Result := False;
+    end;
+    Exit;
+  end;
+
   if CurPageID = ChecksPage.ID then
   begin
     RunChecks;
