@@ -65,10 +65,10 @@
    - Restrict deletions и Block force pushes;
    - Require a pull request before merging: 1 одобрение, Require review from Code Owners, Dismiss stale approvals;
    - Require status checks to pass: проверка `windows` (так называется задание в `.github/workflows/ci.yml`; `build-and-test` — имя всего workflow, его в списке проверок нет), Require branches to be up to date.
-2. **Bypass list: роль Admin** (сейчас это только MaximGdt), **режим «For pull requests only»** (в API `bypass_mode: pull_request`). Код пишет сам Максим с агентом на Маке, а свой собственный pull request GitHub одобрить не даёт, поэтому Максим мержит свои pull request в обход одобрения — это его решение от 04.12.2026. Режим «For pull requests only» оставляет этот обход только для мержа pull request: прямой push, force-push и удаление `main` отклоняются и для Максима. Режим «Always» пропускает и их — так было до 04.12 (пробный коммит в `main` от 16.11 прошёл именно поэтому).
-3. Мерж — только когда проверка `windows` зелёная и Максим прочитал изменения (особенно файлы из `CODEOWNERS`).
-4. Проверка: прямой `git push` в `main` должен быть отклонён у всех, включая Максима. Если прошёл — проверь режим и состав bypass list.
-5. Агенту в `.claude/settings.json` запрещены `gh pr merge`, `gh auth` и `git push origin main`, а любой другой `git push` и `gh api` он делает только после вопроса человеку. Эти запреты ловят только простую форму команды (например, не ловят `git push origin HEAD:main`), поэтому настоящая защита `main` — правило на стороне GitHub из пункта 2.
+2. **Bypass list: роль Admin** (сейчас это только MaximGdt), **режим «Always»** — решение Максима от 04.12.2026. Код пишет сам Максим с агентом на Маке, а свой собственный pull request GitHub одобрить не даёт, поэтому Максим мержит свои pull request в обход одобрения. Режим «Always» обходит правило целиком: аккаунт Максима — и агент, который работает его входом, — технически может пушить прямо в `main`, перезаписывать и удалять её (пробный коммит в `main` от 16.11 прошёл именно так). Для всех остальных правило действует полностью.
+3. Поэтому `main` от Максима и агента защищает порядок, а не настройка: в `main` — только через pull request; мерж — только когда проверка `windows` зелёная и Максим прочитал изменения (особенно файлы из `CODEOWNERS`).
+4. Агенту в `.claude/settings.json` запрещены `gh pr merge`, `gh auth` и `git push origin main`, а любой другой `git push` и `gh api` он делает только после вопроса человеку. Эти запреты ловят только простую форму команды (например, не ловят `git push origin HEAD:main`). Поэтому каждый запрос агента на `git push` человек читает: куда именно идёт отправка.
+5. Если понадобится закрыть прямой push в `main` и для Максима: в bypass list поменять режим на «For pull requests only» (в API `bypass_mode: pull_request`). Мерж своих pull request в обход одобрения при этом останется.
 
 ## Если нашли проблему безопасности
 
