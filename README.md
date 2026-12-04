@@ -6,12 +6,20 @@
 Claude Desktop ──► autocad-mcp-server.exe ──named pipe──► надстройка в AutoCAD ──► чертёж
 ```
 
+## Кто что делает
+
+| Роль | Где | Что делает |
+| --- | --- | --- |
+| Разработчик (Максим) с агентом Claude Code | Мак | Код, сборка, автотесты, отправка в ветку `dev` |
+| GitHub Actions | серверы GitHub с Windows | Сборка и тесты на Windows (`windows`), установщик и расширение для тестировщика (`package`) |
+| Тестировщик | Windows с полным AutoCAD 2025 | Ставит сборку, проходит сценарии в AutoCAD и Claude Desktop, присылает результат |
+
 ## С чего начать
 
 | Кто ты | Что читать |
 | --- | --- |
-| Человек, который будет вести сборку | Инструкция для запуска (ссылку прислал Максим), потом открыть эту папку в Claude Code и написать «Начинаем» |
-| Агент (Claude Code) | `CLAUDE.md` → `PLAN.md` |
+| Разработчик на Маке | Открыть эту папку в Claude Code и написать «Начинаем». Агент читает `CLAUDE.md` → `PLAN.md` |
+| Тестировщик на Windows | Инструкция для тестировщика (ссылку прислал Максим) |
 | Ревьюер | `docs/SECURITY.md`, `docs/ARCHITECTURE.md` |
 
 ## Что внутри
@@ -22,17 +30,24 @@ Claude Desktop ──► autocad-mcp-server.exe ──named pipe──► над
 | `src/AutocadMcp.Plugin` | Надстройка для AutoCAD 2025 (.NET 8) |
 | `src/AutocadMcp.Server` | MCP-сервер для Claude Desktop + самопроверка `--smoke` |
 | `tests/` | Автотесты: логика, скорость, безопасность |
-| `packaging/`, `scripts/` | Установщик, расширение `.mcpb`, проверка компьютера, упаковка |
+| `packaging/`, `scripts/` | Установщик, расширение `.mcpb`, проверка Мака (`check-env.sh`), упаковка (`package.ps1`, запускает GitHub Actions) |
 | `docs/` | Инструменты, безопасность, приёмка, решение проблем |
 | `.claude/` | Права агента и скиллы `/check-env`, `/build-test`, `/live-test`, `/add-tool`, `/package`, `/rollback`, `/help-request` |
 
 ## Команды
 
+На Маке, из папки проекта:
 ```
+bash scripts/check-env.sh
 dotnet build AutocadMcp.sln -c Release
 dotnet test AutocadMcp.sln -c Release --no-build
-dotnet run --project src/AutocadMcp.Server -- --smoke        # с запущенным AutoCAD и новым чертежом
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
+```
+
+Установщик и расширение собирает GitHub Actions при каждой отправке в GitHub (задание `package`), их забирают со страницы сборки.
+
+У тестировщика на Windows, с запущенным AutoCAD и новым пустым чертежом:
+```
+.\autocad-mcp-server.exe --smoke
 ```
 
 В AutoCAD: `MCPSTATUS` — состояние, `MCPSTOP` — немедленно выключить доступ Claude, `MCPSTART` — включить, `MCPLOG` — где журнал.

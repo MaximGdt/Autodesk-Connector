@@ -16,7 +16,11 @@
       "Bash(git commit:*)",
       "Bash(git tag:*)",
       "Bash(git branch:*)",
-      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-env.ps1)"
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-env.ps1)",
+      "Bash(bash scripts/check-env.sh)",
+      "Bash(gh run list:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh run watch:*)"
     ],
     "ask": [
       "Bash(git push:*)",
@@ -32,7 +36,11 @@
       "Bash(npx:*)",
       "Bash(npm:*)",
       "WebFetch",
-      "WebSearch"
+      "WebSearch",
+      "Bash(gh run download:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh api:*)",
+      "Bash(brew install:*)"
     ],
     "deny": [
       "Bash(git push --force:*)",
@@ -74,7 +82,10 @@
       "Edit(./Directory.Packages.props)",
       "Edit(./Directory.Build.props)",
       "Edit(./global.json)",
-      "Read(./**/.env)"
+      "Read(./**/.env)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh auth:*)",
+      "Bash(git push origin main:*)"
     ]
   }
 }

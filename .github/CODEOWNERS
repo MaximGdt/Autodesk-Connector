@@ -12,6 +12,7 @@
 /src/AutocadMcp.Core/Protocol/       @MaximGdt
 /src/AutocadMcp.Plugin/PipeHost.cs   @MaximGdt
 /packaging/                          @MaximGdt
+/scripts/                            @MaximGdt
 # Files with special rights (the only ones allowed to write files) or that hold a safety rule.
 /src/AutocadMcp.Core/Audit/                        @MaximGdt
 /src/AutocadMcp.Core/Settings/                     @MaximGdt

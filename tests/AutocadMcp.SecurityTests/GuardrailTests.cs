@@ -132,6 +132,8 @@ public class GuardrailTests
             "/src/AutocadMcp.Core/Audit/", "/src/AutocadMcp.Core/Settings/", "/src/AutocadMcp.Core/Model/Limits.cs",
             "/src/AutocadMcp.Plugin/Handlers/SaveDwgHandler.cs", "/src/AutocadMcp.Plugin/PipeHost.cs",
             "/src/AutocadMcp.Plugin/MainThreadDispatcher.cs", "/packaging/",
+            // What CI builds and hands to the tester (scripts/package.ps1) and how it is checked.
+            "/scripts/",
         ];
         var missing = protectedPaths.Where(p => !owners.Contains(p)).ToList();
         Assert.True(missing.Count == 0, "CODEOWNERS не защищает: " + string.Join(", ", missing));
