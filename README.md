@@ -44,11 +44,11 @@ dotnet build AutocadMcp.sln -c Release
 dotnet test AutocadMcp.sln -c Release --no-build
 ```
 
-Установщик и расширение собирает GitHub Actions при каждой отправке в GitHub (задание `package`), их забирают со страницы сборки.
+Установщик собирает GitHub Actions при каждой отправке в GitHub (задание `package`), его забирают со страницы сборки. Это один файл: он проверяет компьютер (AutoCAD закрыт, версия 2025, права), ставит надстройку и в конце подключает расширение к Claude Desktop.
 
 У тестировщика на Windows, с запущенным AutoCAD и новым пустым чертежом:
 ```
 .\autocad-mcp-server.exe --smoke
 ```
 
-В AutoCAD: `MCPSTATUS` — состояние, `MCPSTOP` — немедленно выключить доступ Claude, `MCPSTART` — включить, `MCPLOG` — где журнал.
+В AutoCAD: `MCPSTATUS` — состояние, `MCPSTOP` — немедленно выключить доступ Claude, `MCPSTART` — включить, `MCPLOG` — архив журналов на Рабочий стол, чтобы прислать разработчику.

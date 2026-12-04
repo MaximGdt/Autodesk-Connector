@@ -29,14 +29,21 @@ public sealed class PluginApp : IExtensionApplication
     {
         try
         {
+            Audit = AuditLog.ForCurrentUser("plugin");
+            Audit.Info("Надстройка загружается.\n" + EnvironmentInfo.Describe("Надстройка AutoCAD", typeof(PluginApp).Assembly.GetName().Version) + "\n" + AutocadVersion());
+
             Settings = ConnectorSettings.Load(null, out var warning);
             SettingsWarning = warning;
-            Audit = AuditLog.ForCurrentUser();
+            if (warning is not null)
+            {
+                Audit.Warn($"Настройки: {warning}");
+            }
+
             _dispatcher = new MainThreadDispatcher();
-            Host = new PipeHost(_dispatcher, new ToolRouter(Settings), Audit, Settings);
+            Host = new PipeHost(_dispatcher, new ToolRouter(Settings, Audit), Audit, Settings);
             Host.Start();
 
-            Write("\n[Claude] Коннектор AutoCAD MCP загружен и ждёт подключения. Состояние: MCPSTATUS, выключить: MCPSTOP.\n");
+            Write("\n[Claude] Коннектор AutoCAD MCP загружен и ждёт подключения. Состояние: MCPSTATUS, выключить: MCPSTOP, журналы: MCPLOG.\n");
             if (warning is not null)
             {
                 Write($"[Claude] Внимание: {warning}\n");
@@ -44,14 +51,29 @@ public sealed class PluginApp : IExtensionApplication
         }
         catch (System.Exception ex)
         {
-            Write($"\n[Claude] Коннектор не запустился: {ex.Message}\n");
+            Audit?.Error("Надстройка не запустилась", ex);
+            Write($"\n[Claude] Коннектор не запустился: {ex.Message}\nПодробности в журнале: команда MCPLOG.\n");
         }
     }
 
     public void Terminate()
     {
+        Audit?.Info("AutoCAD закрывается: надстройка остановлена.");
         Host?.Dispose();
         _dispatcher?.Dispose();
+    }
+
+    /// <summary>The AutoCAD release and product, for the journal (ACADVER, e.g. "25.0s (LMS Tech)").</summary>
+    internal static string AutocadVersion()
+    {
+        try
+        {
+            return $"AutoCAD: {AcApp.GetSystemVariable("ACADVER")}, продукт {AcApp.GetSystemVariable("PRODUCT")}, сборка {AcApp.Version}";
+        }
+        catch (System.Exception ex)
+        {
+            return $"AutoCAD: версию узнать не удалось ({ex.GetType().Name})";
+        }
     }
 
     internal static void Write(string message)

@@ -1,3 +1,4 @@
+using AutocadMcp.Core.Audit;
 using AutocadMcp.Server;
 using AutocadMcp.Server.Smoke;
 using AutocadMcp.Server.Tools;
@@ -16,20 +17,31 @@ if (args.Contains("--version"))
     return 0;
 }
 
+// Everything the server does goes to %LOCALAPPDATA%\AutocadMcp\logs\server-YYYYMMDD.log (AuditLog);
+// the person collects it with MCPLOG in AutoCAD or from the Start menu folder shortcut.
+var journal = AuditLog.ForCurrentUser("server");
+AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+    journal.Error("Сервер аварийно завершился", e.ExceptionObject as Exception);
+
 if (args.Contains("--smoke"))
 {
     Console.OutputEncoding = System.Text.Encoding.UTF8;
-    return await SmokeTest.RunAsync(new PipeClient());
+    journal.Info("Самопроверка --smoke.\n" + EnvironmentInfo.Describe("Сервер Claude", typeof(PipeClient).Assembly.GetName().Version));
+    return await SmokeTest.RunAsync(new PipeClient(log: journal));
 }
+
+journal.Info("Сервер запущен Claude Desktop.\n" + EnvironmentInfo.Describe("Сервер Claude", typeof(PipeClient).Assembly.GetName().Version));
 
 var builder = Host.CreateApplicationBuilder(args);
 
 // stdout carries the MCP protocol: every log line must go to stderr.
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
+builder.Logging.AddProvider(new JournalLoggerProvider(journal));
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
-builder.Services.AddSingleton(_ => new PipeClient());
+builder.Services.AddSingleton(journal);
+builder.Services.AddSingleton(_ => new PipeClient(log: journal));
 builder.Services
     .AddMcpServer(o =>
     {
@@ -43,4 +55,5 @@ builder.Services
     .WithTools<AutocadTools>();
 
 await builder.Build().RunAsync();
+journal.Info("Сервер остановлен: Claude Desktop закрыл соединение.");
 return 0;

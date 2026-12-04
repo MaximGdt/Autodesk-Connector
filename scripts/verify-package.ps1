@@ -4,8 +4,14 @@
 #   2. контрольные суммы совпадают с SHA256SUMS.txt;
 #   3. autocad-mcp-server.exe запускается и его версия = номер сборки;
 #   4. по протоколу MCP сервер отдаёт ровно инструменты из src/AutocadMcp.Core/ToolNames.cs;
+#   4б. сервер пишет свой журнал (%LOCALAPPDATA%\AutocadMcp\logs\server-ГГГГММДД.log);
 #   5. в .mcpb лежат manifest.json с нужной версией и сервер; навык в ZIP собран так, как требует Claude;
-#   6. установщик тихо ставится во временную папку и кладёт надстройку нужной версии.
+#   6. проверки установщика: без AutoCAD 2025 и при открытом AutoCAD тихая установка останавливается,
+#      с /ALLOWOTHERVERSION=1 ставится, запуск «от имени администратора» попадает в журнал установки;
+#      установщик кладёт надстройку нужной версии, расширение Claude, ярлыки в Пуск и копию своего журнала.
+#      Для этого проверка временно создаёт в HKCU ключ «AutoCAD 2025 установлен» и флаг совместимости
+#      для несуществующего C:\acm-verify-fake\acad.exe, запускает «поддельный AutoCAD» (копия сервера
+#      с именем acad.exe) и в конце всё это убирает. Если открыт настоящий AutoCAD, проверка не начнётся.
 # Запуск на Windows (pwsh) из корня репозитория: ./scripts/verify-package.ps1 [-BuildNumber N]
 
 param([int]$BuildNumber = 0)
@@ -90,6 +96,11 @@ finally {
     $mcp.WaitForExit(5000) | Out-Null
 }
 
+# 4б. Журнал сервера: после запуска выше в нём есть строка о старте
+$serverLog = Join-Path $env:LOCALAPPDATA ("AutocadMcp\logs\server-{0}.log" -f (Get-Date -Format 'yyyyMMdd'))
+$serverLogText = if (Test-Path $serverLog) { [IO.File]::ReadAllText($serverLog) } else { '' }
+Check 'Журнал сервера' ($serverLogText.Contains('Сервер запущен') -and $serverLogText.Contains($assemblyVersion)) $serverLog
+
 # 5. Содержимое .mcpb
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead($mcpb)
@@ -121,10 +132,65 @@ finally {
     $zip.Dispose()
 }
 
-# 6. Тихая установка во временную папку (на машине CI, у тестировщика ничего не меняется)
-$installDir = Join-Path ([IO.Path]::GetTempPath()) "acm-verify-$BuildNumber"
-$install = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$installDir" -Wait -PassThru
-Check 'Тихая установка' ($install.ExitCode -eq 0) "код выхода $($install.ExitCode)"
+# 6. Установщик: проверки перед установкой и тихая установка (всё на машине CI, временное убирается в finally)
+if (Get-Process -Name 'acad' -ErrorAction SilentlyContinue) { throw 'Открыт AutoCAD: закрой его перед проверкой пакета (проверка запускает установщик).' }
+$tempRoot = [IO.Path]::GetTempPath()
+$installDir = Join-Path $tempRoot "acm-verify-$BuildNumber"
+$hkcu = [Microsoft.Win32.Registry]::CurrentUser
+$acadSubKey = 'Software\Autodesk\AutoCAD\R25.0'
+$layersSubKey = 'Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+$fakeAcadValue = 'C:\acm-verify-fake\acad.exe'
+$createdAcadRoot = $null
+$layersKey = $null
+$fake = $null
+
+function Invoke-Setup([string]$name, [string[]]$extra) {
+    $log = Join-Path $tempRoot "acm-verify-$BuildNumber-$name.log"
+    $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$installDir", "/LOG=$log") + $extra
+    $process = Start-Process -FilePath $setup -ArgumentList $setupArgs -Wait -PassThru
+    $text = if (Test-Path $log) { [IO.File]::ReadAllText($log) } else { '' }
+    return [pscustomobject]@{ Code = $process.ExitCode; Log = $text }
+}
+
+try {
+    # 6а. AutoCAD 2025 нет (на машине CI его нет): тихая установка останавливается и пишет почему
+    $r = Invoke-Setup 'no-acad' @()
+    Check 'Без AutoCAD 2025 установка останавливается' (($r.Code -ne 0) -and $r.Log.Contains('ACM-CHECK STOP acad2025_missing')) "код выхода $($r.Code)"
+
+    # 6б. То же с /ALLOWOTHERVERSION=1: ставится («всё равно установить»)
+    $r = Invoke-Setup 'allow' @('/ALLOWOTHERVERSION=1')
+    Check 'Установка с /ALLOWOTHERVERSION=1' (($r.Code -eq 0) -and $r.Log.Contains('ACM-CHECK allow_other_version=param')) "код выхода $($r.Code)"
+
+    # 6в. «AutoCAD 2025 установлен» и открыт: установка останавливается, AutoCAD не закрывает
+    $createdAcadRoot = @('Software\Autodesk', 'Software\Autodesk\AutoCAD', $acadSubKey) |
+        Where-Object { $null -eq $hkcu.OpenSubKey($_) } | Select-Object -First 1
+    $hkcu.CreateSubKey($acadSubKey).Dispose()
+    $fakeExe = Join-Path $tempRoot 'acm-verify-fake\acad.exe'
+    New-Item -ItemType Directory -Path (Split-Path $fakeExe) -Force | Out-Null
+    Copy-Item $server $fakeExe -Force
+    $fake = Start-Process -FilePath $fakeExe -WindowStyle Hidden -PassThru
+    Start-Sleep -Seconds 2
+    $r = Invoke-Setup 'acad-open' @()
+    Check 'При открытом AutoCAD установка останавливается' (($r.Code -ne 0) -and $r.Log.Contains('ACM-CHECK STOP acad_running')) "код выхода $($r.Code)"
+    Check '«Поддельный AutoCAD» не закрыт установщиком' (-not $fake.HasExited) 'acad.exe работает'
+    Stop-Process -Id $fake.Id -Force
+    $fake.WaitForExit(5000) | Out-Null
+    $fake = $null
+
+    # 6г. AutoCAD закрыт, но настроен «от имени администратора»: ставится и предупреждает
+    $layersKey = $hkcu.CreateSubKey($layersSubKey)
+    $layersKey.SetValue($fakeAcadValue, '~ RUNASADMIN')
+    $r = Invoke-Setup 'install' @()
+    Check 'Тихая установка' ($r.Code -eq 0) "код выхода $($r.Code)"
+    Check 'AutoCAD 2025 найден по ключу реестра' ($r.Log.Contains('acad2025=1')) 'ACM-CHECK acad2025=1'
+    Check 'Предупреждение «от имени администратора»' ($r.Log.Contains('ACM-CHECK WARN runasadmin: AutoCAD')) 'в журнале установки'
+}
+finally {
+    if ($fake -and -not $fake.HasExited) { Stop-Process -Id $fake.Id -Force }
+    if ($layersKey) { $layersKey.DeleteValue($fakeAcadValue, $false); $layersKey.Dispose() }
+    if ($createdAcadRoot) { $hkcu.DeleteSubKeyTree($createdAcadRoot, $false) }
+}
+
 foreach ($rel in 'PackageContents.xml', 'Contents\AutocadMcp.Plugin.dll', 'Contents\AutocadMcp.Core.dll') {
     Check 'Установлен файл' (Test-Path (Join-Path $installDir $rel)) $rel
 }
@@ -135,6 +201,14 @@ if (Test-Path $installedPlugin) {
     [xml]$package = Get-Content (Join-Path $installDir 'PackageContents.xml')
     Check 'Версия в PackageContents.xml' ($package.ApplicationPackage.AppVersion -eq $fileVersion) $package.ApplicationPackage.AppVersion
 }
+$installedMcpb = Join-Path $env:LOCALAPPDATA 'AutocadMcp\setup\autocad-mcp.mcpb'
+$sameMcpb = (Test-Path $installedMcpb) -and ((Get-FileHash $installedMcpb).Hash -eq (Get-FileHash $mcpb).Hash)
+Check 'Расширение Claude внутри установщика' $sameMcpb $installedMcpb
+$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AutoCAD MCP'
+$shortcuts = @(Get-ChildItem $startMenu -Filter '*.lnk' -ErrorAction SilentlyContinue).Count
+Check 'Ярлыки в меню Пуск' ($shortcuts -eq 2) "$shortcuts (ожидалось 2: журналы и подключение к Claude)"
+$installLogs = @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'AutocadMcp\logs') -Filter 'install-*.log' -ErrorAction SilentlyContinue)
+Check 'Журналы установки рядом с журналом коннектора' ($installLogs.Count -ge 4) "$($installLogs.Count) (ожидалось 4: по одному на каждый запуск выше)"
 
 Write-Host ''
 if ($script:failed -gt 0) { throw "ИТОГ: пакет не прошёл проверку, ошибок: $($script:failed). Тестировщику его не отдаём." }
