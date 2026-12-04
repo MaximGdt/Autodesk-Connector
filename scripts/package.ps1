@@ -6,7 +6,8 @@
 #   AutocadMcp-Setup-<версия>.exe        установщик надстройки для AutoCAD
 #   autocad-mcp-<версия>.mcpb            расширение для Claude Desktop
 #   mcpb\server\autocad-mcp-server.exe   тот же сервер отдельно, для самопроверки --smoke
-#   SHA256SUMS.txt                       контрольные суммы трёх файлов выше
+#   autocad-drafting-skill-<версия>.zip  навык для Claude (знания по черчению), грузится в Claude отдельно
+#   SHA256SUMS.txt                       контрольные суммы четырёх файлов выше
 # <версия> = версия из Directory.Build.props, а с -BuildNumber N ещё и номер сборки: 0.1.0.N.
 # Без -SkipTests упаковка начинается только после зелёных тестов. CI передаёт -SkipTests,
 # потому что задание windows уже прогнало их на этом же коммите.
@@ -35,20 +36,20 @@ Write-Host "Версия: $fileVersion (расширение: $manifestVersion)"
 function Step([string]$text) { Write-Host ''; Write-Host "==> $text" }
 
 if ($SkipTests) {
-    Step '1/6 Тесты пропущены (-SkipTests: их уже прогнало задание windows)'
+    Step '1/7 Тесты пропущены (-SkipTests: их уже прогнало задание windows)'
 } else {
-    Step '1/6 Тесты (без зелёных тестов упаковки не будет)'
+    Step '1/7 Тесты (без зелёных тестов упаковки не будет)'
     dotnet test AutocadMcp.sln -c Release
     if ($LASTEXITCODE -ne 0) { throw 'Тесты не прошли. Упаковка остановлена.' }
 }
 
-Step '2/6 Очистка папки artifacts'
+Step '2/7 Очистка папки artifacts'
 $full = [IO.Path]::GetFullPath($artifacts)
 if (-not $full.StartsWith([IO.Path]::GetFullPath($root))) { throw 'artifacts вне репозитория — остановка' }
 if (Test-Path $artifacts) { Remove-Item -Recurse -Force $artifacts }
 New-Item -ItemType Directory -Path $artifacts | Out-Null
 
-Step '3/6 Сборка надстройки и Autodesk bundle'
+Step '3/7 Сборка надстройки и Autodesk bundle'
 dotnet build src/AutocadMcp.Plugin -c Release "-p:Version=$fileVersion"
 if ($LASTEXITCODE -ne 0) { throw 'Надстройка не собралась' }
 $bin = Join-Path $root 'src\AutocadMcp.Plugin\bin\Release\net8.0-windows'
@@ -62,7 +63,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 [IO.File]::WriteAllText((Join-Path $bundle 'PackageContents.xml'),
     (Get-Content 'packaging/bundle/PackageContents.xml' -Raw -Encoding UTF8).Replace('__VERSION__', $fileVersion), $utf8NoBom)
 
-Step '4/6 Сборка MCP-сервера (один exe, .NET не нужен на компьютере тестировщика)'
+Step '4/7 Сборка MCP-сервера (один exe, .NET не нужен на компьютере тестировщика)'
 $serverOut = Join-Path $artifacts 'mcpb\server'
 dotnet publish src/AutocadMcp.Server -c Release -r win-x64 --self-contained true "-p:Version=$fileVersion" `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o $serverOut
@@ -70,7 +71,7 @@ if ($LASTEXITCODE -ne 0) { throw 'MCP-сервер не собрался' }
 [IO.File]::WriteAllText((Join-Path $artifacts 'mcpb\manifest.json'),
     (Get-Content 'packaging/mcpb/manifest.json' -Raw -Encoding UTF8).Replace('__VERSION__', $manifestVersion), $utf8NoBom)
 
-Step '5/6 Установщик (Inno Setup)'
+Step '5/7 Установщик (Inno Setup)'
 $iscc = @(
     (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
     (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
@@ -80,14 +81,19 @@ if (-not $iscc) { throw 'Не найден Inno Setup 6 (winget install JRSoftwa
 & $iscc "/DAppVersion=$fileVersion" "/DSourceDir=$bundle" 'packaging/installer/AutocadMcp.iss'
 if ($LASTEXITCODE -ne 0) { throw 'Установщик не собрался' }
 
-Step '6/6 Расширение Claude Desktop (.mcpb)'
+Step '6/7 Расширение Claude Desktop (.mcpb)'
 # Версия mcpb закреплена, чтобы сборка была повторяемой.
 npx -y '@anthropic-ai/mcpb@2.1.2' validate (Join-Path $artifacts 'mcpb\manifest.json')
 if ($LASTEXITCODE -ne 0) { throw 'manifest.json не прошёл проверку' }
 npx -y '@anthropic-ai/mcpb@2.1.2' pack (Join-Path $artifacts 'mcpb') (Join-Path $artifacts "autocad-mcp-$fileVersion.mcpb")
 if ($LASTEXITCODE -ne 0) { throw '.mcpb не собрался' }
 
-$outputs = @(Get-ChildItem $artifacts -File | Where-Object { $_.Extension -in '.exe', '.mcpb' }) + @(Get-Item (Join-Path $serverOut 'autocad-mcp-server.exe'))
+Step '7/7 Навык для Claude (ZIP)'
+# В корне архива — папка навыка с тем же именем, что и в SKILL.md (требование Claude к загрузке).
+$skillZip = Join-Path $artifacts "autocad-drafting-skill-$fileVersion.zip"
+Compress-Archive -Path (Join-Path $root 'skill\autocad-drafting') -DestinationPath $skillZip
+
+$outputs = @(Get-ChildItem $artifacts -File | Where-Object { $_.Extension -in '.exe', '.mcpb', '.zip' }) + @(Get-Item (Join-Path $serverOut 'autocad-mcp-server.exe'))
 # Без BOM и с переводом строки LF, чтобы файл читали и sha256sum -c, и Get-FileHash.
 $sums = $outputs | ForEach-Object {
     $rel = $_.FullName.Substring($artifacts.Length).TrimStart('\', '/').Replace('\', '/')

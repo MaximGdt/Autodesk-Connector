@@ -66,6 +66,8 @@ Claude Desktop ──stdio──► src/AutocadMcp.Server ──named pipe──
                                  общие правила и проверки: src/AutocadMcp.Core
 ```
 
+Знания Claude по черчению (ДСТУ/ДБН) — не в коде, а в навыке `skill/autocad-drafting/` (как с ним работать — `skill/README.md`). Правила, которые нельзя нарушать никогда, проверяет коннектор; всё «как правильно чертить» — в навыке. Меняешь инструменты — сверь навык (автотест `SkillPackageTests` ловит несуществующие инструменты и примеры, которые не проходят проверку).
+
 Подробно — `docs/ARCHITECTURE.md`. Инструменты и их статус — `docs/TOOLS.md`. Приёмка и бюджеты скорости — `docs/ACCEPTANCE.md`. Частые проблемы — `docs/TROUBLESHOOTING.md`.
 
 Важные факты:

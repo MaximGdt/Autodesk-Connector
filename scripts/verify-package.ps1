@@ -4,7 +4,7 @@
 #   2. контрольные суммы совпадают с SHA256SUMS.txt;
 #   3. autocad-mcp-server.exe запускается и его версия = номер сборки;
 #   4. по протоколу MCP сервер отдаёт ровно инструменты из src/AutocadMcp.Core/ToolNames.cs;
-#   5. в .mcpb лежат manifest.json с нужной версией и сервер;
+#   5. в .mcpb лежат manifest.json с нужной версией и сервер; навык в ZIP собран так, как требует Claude;
 #   6. установщик тихо ставится во временную папку и кладёт надстройку нужной версии.
 # Запуск на Windows (pwsh) из корня репозитория: ./scripts/verify-package.ps1 [-BuildNumber N]
 
@@ -35,13 +35,14 @@ function Check([string]$name, [bool]$ok, [string]$detail) {
 $setup = Join-Path $artifacts "AutocadMcp-Setup-$fileVersion.exe"
 $mcpb = Join-Path $artifacts "autocad-mcp-$fileVersion.mcpb"
 $server = Join-Path $artifacts 'mcpb\server\autocad-mcp-server.exe'
+$skillZip = Join-Path $artifacts "autocad-drafting-skill-$fileVersion.zip"
 $sumsFile = Join-Path $artifacts 'SHA256SUMS.txt'
-foreach ($f in $setup, $mcpb, $server, $sumsFile) { Check 'Файл на месте' (Test-Path $f) $f }
+foreach ($f in $setup, $mcpb, $server, $skillZip, $sumsFile) { Check 'Файл на месте' (Test-Path $f) $f }
 if ($script:failed -gt 0) { throw "Пакет неполный: не хватает файлов ($($script:failed))." }
 
 # 2. Контрольные суммы
 $lines = @(Get-Content $sumsFile | Where-Object { $_ })
-Check 'Строк в SHA256SUMS.txt' ($lines.Count -eq 3) "$($lines.Count) (ожидалось 3)"
+Check 'Строк в SHA256SUMS.txt' ($lines.Count -eq 4) "$($lines.Count) (ожидалось 4)"
 foreach ($line in $lines) {
     $hash, $rel = $line -split '  ', 2
     $path = Join-Path $artifacts ($rel -replace '/', '\')
@@ -98,6 +99,23 @@ try {
     $entry = $zip.GetEntry('manifest.json')
     $manifest = if ($entry) { $reader = [IO.StreamReader]::new($entry.Open()); try { $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() } } else { $null }
     Check 'Версия в manifest.json' ($manifest.version -eq $manifestVersion) "$($manifest.version) (ожидалась $manifestVersion)"
+}
+finally {
+    $zip.Dispose()
+}
+
+# 5б. Навык: в корне ZIP папка autocad-drafting, в ней SKILL.md с тем же именем
+$zip = [IO.Compression.ZipFile]::OpenRead($skillZip)
+try {
+    $entry = $zip.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq 'autocad-drafting/SKILL.md' } | Select-Object -First 1
+    Check 'В ZIP навыка есть autocad-drafting/SKILL.md' ($null -ne $entry) $skillZip
+    if ($entry) {
+        $reader = [IO.StreamReader]::new($entry.Open())
+        try { $skillText = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        Check 'Имя навыка в SKILL.md' ($skillText -match '(?m)^name:\s*autocad-drafting\s*$') 'name: autocad-drafting'
+    }
+    $backslashed = @($zip.Entries | Where-Object { $_.FullName.Contains('\') }).Count
+    Check 'Пути в ZIP навыка через /' ($backslashed -eq 0) "с обратной косой чертой: $backslashed"
 }
 finally {
     $zip.Dispose()

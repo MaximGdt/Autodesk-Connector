@@ -32,6 +32,7 @@ Claude Desktop ──► autocad-mcp-server.exe ──named pipe──► над
 | `tests/` | Автотесты: логика, скорость, безопасность |
 | `packaging/`, `scripts/` | Установщик, расширение `.mcpb`, проверка Мака (`check-env.sh`), упаковка (`package.ps1`, запускает GitHub Actions) |
 | `docs/` | Инструменты, безопасность, приёмка, решение проблем |
+| `skill/` | Навык «Черчение» для Claude: знания по ДСТУ/ДБН (`autocad-drafting/`), задачи для проверки (`evals/`), как работать с навыком (`README.md`) |
 | `.claude/` | Права агента и скиллы `/check-env`, `/build-test`, `/live-test`, `/add-tool`, `/package`, `/rollback`, `/help-request` |
 
 ## Команды
