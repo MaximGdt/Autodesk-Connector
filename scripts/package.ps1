@@ -3,8 +3,8 @@
 # Запуск на Windows из корня репозитория:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1 [-BuildNumber N] [-SkipTests]
 # Результат в папке artifacts\:
-#   AutocadMcp-Setup-<версия>.exe        установщик надстройки для AutoCAD
-#   autocad-mcp-<версия>.mcpb            расширение для Claude Desktop
+#   AutocadMcp-Setup-<версия>.exe        установщик: надстройка для AutoCAD + расширение для Claude Desktop внутри
+#   autocad-mcp-<версия>.mcpb            то же расширение для Claude Desktop отдельно
 #   mcpb\server\autocad-mcp-server.exe   тот же сервер отдельно, для самопроверки --smoke
 #   autocad-drafting-skill-<версия>.zip  навык для Claude (знания по черчению), грузится в Claude отдельно
 #   SHA256SUMS.txt                       контрольные суммы четырёх файлов выше
@@ -71,22 +71,23 @@ if ($LASTEXITCODE -ne 0) { throw 'MCP-сервер не собрался' }
 [IO.File]::WriteAllText((Join-Path $artifacts 'mcpb\manifest.json'),
     (Get-Content 'packaging/mcpb/manifest.json' -Raw -Encoding UTF8).Replace('__VERSION__', $manifestVersion), $utf8NoBom)
 
-Step '5/7 Установщик (Inno Setup)'
+Step '5/7 Расширение Claude Desktop (.mcpb): собирается до установщика, он кладёт его внутрь'
+# Версия mcpb закреплена, чтобы сборка была повторяемой.
+npx -y '@anthropic-ai/mcpb@2.1.2' validate (Join-Path $artifacts 'mcpb\manifest.json')
+if ($LASTEXITCODE -ne 0) { throw 'manifest.json не прошёл проверку' }
+$mcpbFile = Join-Path $artifacts "autocad-mcp-$fileVersion.mcpb"
+npx -y '@anthropic-ai/mcpb@2.1.2' pack (Join-Path $artifacts 'mcpb') $mcpbFile
+if ($LASTEXITCODE -ne 0) { throw '.mcpb не собрался' }
+
+Step '6/7 Установщик (Inno Setup)'
 $iscc = @(
     (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
     (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
     (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Не найден Inno Setup 6 (winget install JRSoftware.InnoSetup)' }
-& $iscc "/DAppVersion=$fileVersion" "/DSourceDir=$bundle" 'packaging/installer/AutocadMcp.iss'
+& $iscc "/DAppVersion=$fileVersion" "/DSourceDir=$bundle" "/DMcpbFile=$mcpbFile" 'packaging/installer/AutocadMcp.iss'
 if ($LASTEXITCODE -ne 0) { throw 'Установщик не собрался' }
-
-Step '6/7 Расширение Claude Desktop (.mcpb)'
-# Версия mcpb закреплена, чтобы сборка была повторяемой.
-npx -y '@anthropic-ai/mcpb@2.1.2' validate (Join-Path $artifacts 'mcpb\manifest.json')
-if ($LASTEXITCODE -ne 0) { throw 'manifest.json не прошёл проверку' }
-npx -y '@anthropic-ai/mcpb@2.1.2' pack (Join-Path $artifacts 'mcpb') (Join-Path $artifacts "autocad-mcp-$fileVersion.mcpb")
-if ($LASTEXITCODE -ne 0) { throw '.mcpb не собрался' }
 
 Step '7/7 Навык для Claude (ZIP)'
 # В корне архива — папка навыка с тем же именем, что и в SKILL.md (требование Claude к загрузке).

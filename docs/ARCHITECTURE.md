@@ -11,9 +11,9 @@ Claude Desktop ──stdio (MCP)──► autocad-mcp-server.exe ──named pip
 
 | Проект | Где работает | Что делает |
 | --- | --- | --- |
-| `AutocadMcp.Core` | везде | Протокол канала (`Protocol/`), модель запросов и проверка (`Model/`), `PathGuard` и имена (`Safety/`), журнал (`Audit/`), настройки (`Settings/`), список инструментов (`ToolNames.cs`). AutoCAD не нужен, всё покрыто тестами. |
+| `AutocadMcp.Core` | везде | Протокол канала (`Protocol/`), модель запросов и проверка (`Model/`), `PathGuard` и имена (`Safety/`), журнал (`Audit/`: `AuditLog` — единственный, кто пишет файлы, и архив для `MCPLOG`; `EnvironmentInfo` — версии и права для журнала), настройки (`Settings/`), список инструментов (`ToolNames.cs`). AutoCAD не нужен, всё покрыто тестами. |
 | `AutocadMcp.Plugin` | внутри AutoCAD 2025 | `PluginApp` запускается при старте AutoCAD. `PipeHost` слушает канал. `MainThreadDispatcher` переносит работу в главный поток AutoCAD. `ToolRouter` выбирает обработчик. `Handlers/` — сами действия. `Commands` — `MCPSTATUS`/`MCPSTOP`/`MCPSTART`/`MCPLOG`. |
-| `AutocadMcp.Server` | отдельный процесс, его запускает Claude Desktop | MCP по stdio (официальный SDK). `Tools/AutocadTools.cs` — описания инструментов для Claude. `PipeClient` пересылает вызов в AutoCAD. `--smoke` — самопроверка. |
+| `AutocadMcp.Server` | отдельный процесс, его запускает Claude Desktop | MCP по stdio (официальный SDK). `Tools/AutocadTools.cs` — описания инструментов для Claude. `PipeClient` пересылает вызов в AutoCAD. `JournalLoggerProvider` пишет предупреждения SDK в `server-…log`. `--smoke` — самопроверка. |
 
 ## Путь одного вызова
 
@@ -22,7 +22,7 @@ Claude Desktop ──stdio (MCP)──► autocad-mcp-server.exe ──named pip
 3. `PipeHost` проверяет версию протокола и что действие есть в `ToolNames`, затем ставит работу в очередь главного потока (тайм-аут 60 с).
 4. В главном потоке `ToolRouter` проверяет: чертёж открыт, AutoCAD не занят командой. Блокирует документ и вызывает обработчик.
 5. Обработчик целиком проверяет запрос (`SpecValidator`) и выполняет его одной транзакцией.
-6. Ответ уходит обратно. Строка пишется в командную строку AutoCAD и в журнал.
+6. Ответ уходит обратно. Строка пишется в командную строку AutoCAD и в журнал: `audit-…jsonl` (каждый запрос, первые 500 знаков) и `plugin-…log` (успех кратко, ошибка — запрос целиком и стек). Сторона Claude пишет свой `server-…log`. Подробно — `docs/TROUBLESHOOTING.md`, «Где смотреть подробности».
 
 ## Почему так
 

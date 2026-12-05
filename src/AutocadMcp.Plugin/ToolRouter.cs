@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using AutocadMcp.Core;
+using AutocadMcp.Core.Audit;
 using AutocadMcp.Core.Model;
 using AutocadMcp.Core.Protocol;
 using AutocadMcp.Core.Settings;
@@ -20,11 +21,13 @@ internal sealed record ToolContext(Document Document, ConnectorSettings Settings
 internal sealed class ToolRouter
 {
     private readonly ConnectorSettings _settings;
+    private readonly AuditLog _log;
     private readonly Dictionary<string, Func<JsonElement, ToolContext, object>> _handlers;
 
-    public ToolRouter(ConnectorSettings settings)
+    public ToolRouter(ConnectorSettings settings, AuditLog log)
     {
         _settings = settings;
+        _log = log;
         _handlers = new(StringComparer.Ordinal)
         {
             [ToolNames.ListLayers] = LayerHandlers.List,
@@ -82,9 +85,10 @@ internal sealed class ToolRouter
         }
         catch (System.Exception ex)
         {
-            // Unexpected: report the type, keep details in the AutoCAD command line for the developer.
-            response = PipeResponse.Failure(request.Id, ErrorCodes.Internal, $"Внутренняя ошибка коннектора ({ex.GetType().Name}). Подробности в командной строке AutoCAD.");
-            Echo(doc, $"[Claude] ОШИБКА в {request.Tool}: {ex}");
+            // Unexpected: report the type to Claude, keep the stack trace in the journal for the developer.
+            response = PipeResponse.Failure(request.Id, ErrorCodes.Internal, $"Внутренняя ошибка коннектора ({ex.GetType().Name}). Подробности в журнале: команда MCPLOG в AutoCAD.");
+            _log.Error($"Внутренняя ошибка в {request.Tool} (запрос {request.Id})", ex);
+            Echo(doc, $"[Claude] ОШИБКА в {request.Tool}: {ex.Message}. Подробности в журнале (MCPLOG).");
         }
 
         sw.Stop();
